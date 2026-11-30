@@ -3251,8 +3251,8 @@ func TestEmbeddedIndexDisablesPeriodicAutoRefresh(t *testing.T) {
 	if !strings.Contains(script, `elements.range.addEventListener("change", () => {`) {
 		t.Fatalf("expected range change handler to exist")
 	}
-	if !strings.Contains(script, "if (Number(elements.range.value) !== -1) updateCustomInputs()") {
-		t.Fatalf("expected preset range change to keep custom inputs in sync")
+	if !strings.Contains(script, "elements.range.addEventListener(\"change\", () => {\n  updateCustomInputs()") {
+		t.Fatalf("expected range changes to refresh and show custom inputs only when needed")
 	}
 	if !strings.Contains(script, `elements.start.addEventListener("change", () => {`) {
 		t.Fatalf("expected custom start time change handler to exist")
@@ -3363,6 +3363,9 @@ func TestEmbeddedIndexIncludesGithubAndLicenseFooter(t *testing.T) {
 		`id="primaryHint"`,
 		`id="secondaryHint"`,
 		`id="detailHint"`,
+		`id="runtimeSummary"`,
+		`id="selectionPath"`,
+		`当前看板上下文`,
 		`class="panel-subtitle"`,
 	} {
 		if strings.Contains(html, unwanted) {
@@ -3371,8 +3374,9 @@ func TestEmbeddedIndexIncludesGithubAndLicenseFooter(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`id="runtimeSummary"`,
-		`id="selectionPath"`,
+		`id="connectionStatus"`,
+		`id="connectionStatusText"`,
+		`id="autoSwitchBtn"`,
 		`id="overviewSection"`,
 		`id="drilldownSection"`,
 		`class="panel card card-count"`,
@@ -3451,6 +3455,76 @@ func extractJSFunction(script, name string) string {
 		return script[start:]
 	}
 	return script[start : start+next]
+}
+
+func TestEmbeddedSecondaryListAvoidsHorizontalOverflow(t *testing.T) {
+	indexContent, err := webAssets.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatalf("read embedded index.html: %v", err)
+	}
+	html := string(indexContent)
+
+	scriptContent, err := webAssets.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatalf("read embedded app.js: %v", err)
+	}
+	script := string(scriptContent)
+
+	styleContent, err := webAssets.ReadFile("web/styles.css")
+	if err != nil {
+		t.Fatalf("read embedded styles.css: %v", err)
+	}
+	styles := string(styleContent)
+
+	for _, want := range []string{
+		`id="customRangeFields"`,
+		`class="traffic-cell"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("expected embedded index.html to contain %q", want)
+		}
+	}
+	for _, want := range []string{
+		"function syncCustomRangeVisibility()",
+		`class="secondary-label-cell"`,
+		`class="traffic-cell"`,
+		"secondary-traffic-breakdown",
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("expected embedded app.js to contain %q", want)
+		}
+	}
+	if !strings.Contains(styles, ".secondary-table {") || !strings.Contains(styles, "table-layout: fixed;") {
+		t.Fatalf("expected secondary table to use a fixed layout that fits its panel")
+	}
+	if strings.Contains(styles, ".secondary-table {\n  min-width: 760px;") {
+		t.Fatalf("secondary table must not require horizontal scrolling")
+	}
+}
+
+func TestEmbeddedStylesSupportDenseReadableLayout(t *testing.T) {
+	content, err := webAssets.ReadFile("web/styles.css")
+	if err != nil {
+		t.Fatalf("read embedded styles.css: %v", err)
+	}
+	styles := string(content)
+
+	for _, want := range []string{
+		".connection-status",
+		".connection-dot",
+		".custom-range-fields {",
+		".secondary-table {",
+		"table-layout: fixed;",
+		".detail-card-title",
+		"overflow-wrap: anywhere;",
+		".truncate {\n  display: -webkit-box;",
+		"-webkit-line-clamp: 2;",
+		".truncate.ip-label",
+	} {
+		if !strings.Contains(styles, want) {
+			t.Fatalf("expected embedded styles.css to contain %q", want)
+		}
+	}
 }
 
 func TestEmbeddedTrendChartIncludesAxisAndTooltip(t *testing.T) {
@@ -3537,7 +3611,8 @@ func TestEmbeddedAppScriptIncludesContextualDashboardLabels(t *testing.T) {
 
 	script := string(content)
 	for _, want := range []string{
-		"function syncContextSummary()",
+		"function syncHeaderStatus()",
+		"function isIPAddress(",
 		"const autoSwitchStatusLabels = {",
 		`restored: "已恢复原节点"`,
 		`restore_skipped: "恢复已取消"`,
@@ -3545,14 +3620,17 @@ func TestEmbeddedAppScriptIncludesContextualDashboardLabels(t *testing.T) {
 		`${primary} 访问的主机`,
 		`${primary} 的访问设备`,
 		`${primary} 命中的目标主机`,
-		`selectionPath: document.getElementById("selectionPath")`,
+		`connectionStatus: document.getElementById("connectionStatus")`,
+		`connectionStatusText: document.getElementById("connectionStatusText")`,
+		`autoSwitchBtn: document.getElementById("autoSwitchBtn")`,
 		`secondaryTitle: document.getElementById("secondaryTitle")`,
 		`detailTitle: document.getElementById("detailTitle")`,
-		`elements.selectionPath.textContent =`,
+		`elements.connectionStatusText.textContent =`,
 		`elements.secondaryTitle.textContent =`,
 		`elements.secondaryTitle.title =`,
 		`elements.detailTitle.textContent =`,
 		`elements.detailTitle.title =`,
+		`"card-title ip-label"`,
 		"function applyAutoSwitchDefaults()",
 		"function applyAutoRestoreDefaults()",
 		"currentThreshold === 500",
@@ -3577,7 +3655,7 @@ func TestEmbeddedStylesConstrainDashboardHeight(t *testing.T) {
 	styles := string(content)
 	for _, want := range []string{
 		"--overview-panel-height:",
-		"clamp(228px, 29vh, 244px);",
+		"clamp(216px, 27vh, 236px);",
 		"height: var(--overview-panel-height);",
 		"grid-template-areas:",
 		`"count total"`,
@@ -4866,5 +4944,117 @@ func TestExecuteAutoSwitchRespectsContextCancellation(t *testing.T) {
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestQueryTrendMatchesRankingWhenRangeStartIsUnaligned(t *testing.T) {
+	svc := newTestService(t)
+
+	rows := make([]aggregatedEntry, 0, 6)
+	for ts := int64(60_000); ts <= 360_000; ts += 60_000 {
+		rows = append(rows, aggregatedEntry{
+			BucketStart: ts,
+			BucketEnd:   ts + 60_000,
+			SourceIP:    "192.168.1.2",
+			Host:        "a.com",
+			Process:     "chrome",
+			Outbound:    "NodeA",
+			Chains:      `["NodeA"]`,
+			Upload:      10,
+			Download:    90,
+			Count:       1,
+		})
+	}
+	insertTestAggregates(t, svc.db, rows)
+
+	// A hand-picked range whose edges are not multiples of the 5 minute bucket.
+	start := int64(90_000)
+	end := int64(350_000)
+	const bucket = int64(300_000)
+
+	points, err := svc.queryTrend(start, end, bucket)
+	if err != nil {
+		t.Fatalf("queryTrend: %v", err)
+	}
+	ranking, err := svc.queryAggregate("sourceIP", start, end, false)
+	if err != nil {
+		t.Fatalf("queryAggregate: %v", err)
+	}
+
+	var trendUpload, trendDownload, rankUpload, rankDownload int64
+	for _, point := range points {
+		trendUpload += point.Upload
+		trendDownload += point.Download
+	}
+	for _, row := range ranking {
+		rankUpload += row.Upload
+		rankDownload += row.Download
+	}
+	if trendUpload != rankUpload || trendDownload != rankDownload {
+		t.Fatalf("chart total %d/%d must match ranking total %d/%d: %+v", trendUpload, trendDownload, rankUpload, rankDownload, points)
+	}
+	if last := points[len(points)-1]; last.Timestamp != (end/bucket)*bucket {
+		t.Fatalf("expected trailing bucket %d, got %+v", (end/bucket)*bucket, last)
+	}
+}
+
+func TestQueryTrendSummaryKeepsTrailingBucketForOffsetTimezone(t *testing.T) {
+	svc := newTestService(t)
+
+	day := int64(24 * time.Hour / time.Millisecond)
+	now := time.Date(2026, 8, 6, 15, 0, 0, 0, time.Local).UnixMilli()
+	localDayStart := time.Date(2026, 8, 6, 0, 0, 0, 0, time.Local).UnixMilli()
+	prevDayStart := time.Date(2026, 8, 5, 0, 0, 0, 0, time.Local).UnixMilli()
+
+	rows := make([]aggregatedEntry, 0, 3)
+	for i := int64(0); i < 3; i++ {
+		ts := time.Date(2026, 8, 5, 10, 0, 0, 0, time.Local).UnixMilli() + i*60_000
+		rows = append(rows, aggregatedEntry{
+			BucketStart: ts,
+			BucketEnd:   ts + 60_000,
+			SourceIP:    "192.168.1.8",
+			Host:        "api.example.com",
+			Process:     "curl",
+			Outbound:    "ProxyA",
+			Chains:      `["ProxyA"]`,
+			Upload:      10,
+			Download:    20,
+			Count:       1,
+		})
+	}
+	insertTestAggregates(t, svc.db, rows)
+	if err := backfillSummary(svc.db, now); err != nil {
+		t.Fatalf("backfillSummary: %v", err)
+	}
+
+	start := prevDayStart
+	end := localDayStart - 1
+
+	points, err := svc.queryTrendSummary(start, end, day)
+	if err != nil {
+		t.Fatalf("queryTrendSummary: %v", err)
+	}
+	ranking, err := svc.querySummaryAggregate("sourceIP", start, end, false)
+	if err != nil {
+		t.Fatalf("querySummaryAggregate: %v", err)
+	}
+
+	var trendUpload, trendDownload, rankUpload, rankDownload int64
+	for _, point := range points {
+		trendUpload += point.Upload
+		trendDownload += point.Download
+	}
+	for _, row := range ranking {
+		rankUpload += row.Upload
+		rankDownload += row.Download
+	}
+	if rankUpload == 0 {
+		t.Fatalf("expected ranking data to be present: %+v", ranking)
+	}
+	if trendUpload != rankUpload || trendDownload != rankDownload {
+		t.Fatalf("summary chart total %d/%d must match ranking total %d/%d: %+v", trendUpload, trendDownload, rankUpload, rankDownload, points)
+	}
+	if last := points[len(points)-1]; last.Timestamp != (end/day)*day {
+		t.Fatalf("expected trailing bucket %d, got %+v", (end/day)*day, last)
 	}
 }

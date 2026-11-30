@@ -3036,16 +3036,7 @@ func (s *service) queryTrendSummary(start, end, bucket int64) ([]trendPoint, err
 	mergeTrendPoints(buckets, detailTrend)
 	mergeTrendPoints(buckets, s.queryTrendFromBuffer(start, end, bucket))
 
-	points := make([]trendPoint, 0, (end-start)/bucket+1)
-	for t := start; t <= end; t += bucket {
-		key := (t / bucket) * bucket
-		if point, ok := buckets[key]; ok {
-			points = append(points, point)
-			continue
-		}
-		points = append(points, trendPoint{Timestamp: key})
-	}
-	return points, nil
+	return fillTrendBuckets(buckets, start, end, bucket), nil
 }
 
 func (s *service) queryConnectionDetails(dimension, primary, secondary string, start, end int64) ([]connectionDetail, error) {
@@ -3128,16 +3119,7 @@ func (s *service) queryTrend(start, end, bucket int64) ([]trendPoint, error) {
 	mergeTrendPoints(buckets, items)
 	mergeTrendPoints(buckets, s.queryTrendFromBuffer(start, end, bucket))
 
-	points := make([]trendPoint, 0, (end-start)/bucket+1)
-	for t := start; t <= end; t += bucket {
-		key := (t / bucket) * bucket
-		if point, ok := buckets[key]; ok {
-			points = append(points, point)
-			continue
-		}
-		points = append(points, trendPoint{Timestamp: key})
-	}
-	return points, nil
+	return fillTrendBuckets(buckets, start, end, bucket), nil
 }
 
 func (s *service) queryByFiltersFromRaw(groupColumn, extraFilter string, extraArgs []any, start, end int64) ([]aggregatedData, error) {
@@ -3512,6 +3494,27 @@ func connectionDetailKey(item connectionDetail) string {
 		item.Outbound,
 		strings.Join(item.Chains, "\x1f"),
 	}, "\x00")
+}
+
+// fillTrendBuckets turns bucketed totals into the dense series the chart draws.
+// The aggregate queries floor every stored bucket to a multiple of `bucket`, so
+// every key that can appear lies on the floor(start)..floor(end) grid. Walking
+// that grid instead of start+k*bucket keeps the chart in sync with the ranking
+// list: when the range start is not a multiple of the bucket (custom ranges, or
+// a local day boundary in a non-UTC-aligned timezone) the old loop stopped one
+// bucket short and silently dropped the trailing partial bucket.
+func fillTrendBuckets(buckets map[int64]trendPoint, start, end, bucket int64) []trendPoint {
+	firstKey := (start / bucket) * bucket
+	lastKey := (end / bucket) * bucket
+	points := make([]trendPoint, 0, (lastKey-firstKey)/bucket+1)
+	for key := firstKey; key <= lastKey; key += bucket {
+		if point, ok := buckets[key]; ok {
+			points = append(points, point)
+			continue
+		}
+		points = append(points, trendPoint{Timestamp: key})
+	}
+	return points
 }
 
 func mergeTrendPoints(target map[int64]trendPoint, items []trendPoint) {

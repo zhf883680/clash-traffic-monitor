@@ -52,15 +52,11 @@ const elements = {
   range: document.getElementById("range"),
   start: document.getElementById("start"),
   end: document.getElementById("end"),
+  customRangeFields: document.getElementById("customRangeFields"),
   modeTabs: Array.from(document.querySelectorAll(".mode-tab")),
   statusBanner: document.getElementById("statusBanner"),
-  runtimeSummary: document.getElementById("runtimeSummary"),
-  selectionPath: document.getElementById("selectionPath"),
-  runtimeConnectionState: document.getElementById("runtimeConnectionState"),
-  runtimeDimension: document.getElementById("runtimeDimension"),
-  runtimeRangeLabel: document.getElementById("runtimeRangeLabel"),
-  runtimeAutoSwitchState: document.getElementById("runtimeAutoSwitchState"),
-  runtimeAutoSwitchMeta: document.getElementById("runtimeAutoSwitchMeta"),
+  connectionStatus: document.getElementById("connectionStatus"),
+  connectionStatusText: document.getElementById("connectionStatusText"),
   settingsModal: document.getElementById("settingsModal"),
   settingsPanel: document.getElementById("settingsPanel"),
   settingsTitle: document.getElementById("settingsTitle"),
@@ -263,7 +259,12 @@ function updateTrendAxisLabels(points) {
   elements.trendAxis.innerHTML = tickMarkup
 }
 
+function syncCustomRangeVisibility() {
+  elements.customRangeFields.classList.toggle("hidden", elements.range.value !== "-1")
+}
+
 function updateCustomInputs() {
+  syncCustomRangeVisibility()
   const rangeMs = Number(elements.range.value)
   if (rangeMs === -1) return
 
@@ -291,18 +292,6 @@ function getTimeRange() {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysBack, 0, 0, 0, 0)
   return { start: start.getTime(), end: end.getTime() }
-}
-
-function currentRangeLabel() {
-  if (Number(elements.range.value) === -1) {
-    const { start, end } = getTimeRange()
-    return `${formatDateTime(start)} - ${formatDateTime(end)}`
-  }
-
-  const option = elements.range.options[elements.range.selectedIndex]
-  const label = option?.textContent?.trim() || "7 天"
-  if (label === "今天") return "今天"
-  return `最近 ${label}`
 }
 
 function syncModeUI() {
@@ -389,6 +378,18 @@ function escapeHTML(text) {
     .replaceAll("'", "&#39;")
 }
 
+function isIPAddress(value) {
+  const text = String(value || "").trim()
+  if (!text) return false
+
+  const ipv4Parts = text.split(".")
+  if (ipv4Parts.length === 4) {
+    return ipv4Parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+  }
+
+  return text.includes(":") && /^[0-9a-f:.]+$/i.test(text)
+}
+
 function renderTruncatedText(text, className = "", fallback = "Unknown") {
   const value = String(text || fallback)
   const safe = escapeHTML(value)
@@ -415,25 +416,16 @@ function syncDimensionTabs() {
   })
 }
 
-function syncContextSummary() {
-  const config = drilldownConfig[elements.dimension.value] || drilldownConfig.sourceIP
-  elements.runtimeConnectionState.textContent = state.mihomoSettings.url ? "已配置" : "待配置"
-  elements.runtimeDimension.textContent = config.primaryTitle
-  elements.runtimeRangeLabel.textContent = currentRangeLabel()
-  elements.runtimeAutoSwitchState.textContent = state.autoSwitch.enabled ? "已开启" : "未开启"
-  elements.runtimeAutoSwitchMeta.textContent = buildAutoSwitchSummary()
+function syncHeaderStatus() {
+  const connected = Boolean(state.mihomoSettings.url)
+  const autoSwitchSummary = buildAutoSwitchSummary()
 
-  if (!state.selectedPrimary) {
-    elements.selectionPath.textContent = `当前维度为${config.countLabel}，等待选择主分组。`
-    return
-  }
-
-  if (!state.selectedSecondary) {
-    elements.selectionPath.textContent = `${config.countLabel} / ${state.selectedPrimary}`
-    return
-  }
-
-  elements.selectionPath.textContent = `${config.countLabel} / ${state.selectedPrimary} / ${state.selectedSecondary}`
+  elements.connectionStatus.classList.toggle("connected", connected)
+  elements.connectionStatus.classList.toggle("pending", !connected)
+  elements.connectionStatusText.textContent = connected ? "已连接" : "待连接"
+  elements.autoSwitchBtn.classList.toggle("is-active", state.autoSwitch.enabled)
+  elements.autoSwitchBtn.title = autoSwitchSummary
+  elements.autoSwitchBtn.setAttribute("aria-label", `自动切换：${autoSwitchSummary}`)
 }
 
 function buildAutoSwitchSummary() {
@@ -475,7 +467,7 @@ function updateViewHints() {
   elements.detailTitle.title = detailTitle
 
   syncDimensionTabs()
-  syncContextSummary()
+  syncHeaderStatus()
 }
 
 async function fetchJSON(path, params) {
@@ -522,7 +514,6 @@ function syncSettingsUI() {
   elements.settingsModal.classList.toggle("hidden", !panelVisible)
   elements.settingsModal.setAttribute("aria-hidden", String(!panelVisible))
   elements.dashboardShell.classList.toggle("hidden", state.settingsRequired)
-  elements.runtimeSummary.classList.toggle("hidden", state.settingsRequired)
   elements.settingsCancelBtn.classList.toggle("hidden", state.settingsRequired)
   elements.settingsCloseBtn.classList.toggle("hidden", state.settingsRequired)
 
@@ -538,7 +529,7 @@ function syncSettingsUI() {
     elements.settingsSaveBtn.textContent = "保存修改"
   }
 
-  syncContextSummary()
+  syncHeaderStatus()
 }
 
 function syncAutoSwitchUI() {
@@ -696,21 +687,21 @@ async function loadAutoSwitchSettings() {
   state.autoSwitch.restoreEnabled = Boolean(settings.restoreEnabled)
   state.autoSwitch.restoreQuietMinutes = Number(settings.restoreQuietMinutes || 0)
   state.autoSwitch.groupTargets = Array.isArray(settings.groupTargets) ? settings.groupTargets : []
-  syncContextSummary()
+  syncHeaderStatus()
 }
 
 async function loadAutoSwitchGroups() {
   if (!state.mihomoSettings.url) {
     state.autoSwitch.groups = []
     renderAutoSwitchGroups()
-    syncContextSummary()
+    syncHeaderStatus()
     return
   }
 
   const groups = await fetchJSON("/api/auto-switch/groups")
   state.autoSwitch.groups = mergeAutoSwitchGroups(groups, state.autoSwitch.groupTargets)
   renderAutoSwitchGroups()
-  syncContextSummary()
+  syncHeaderStatus()
 }
 
 async function loadAutoSwitchEvents() {
@@ -864,7 +855,7 @@ async function saveAutoSwitchSettings(event) {
     state.autoSwitchOpen = false
     syncAutoSwitchForm()
     syncAutoSwitchUI()
-    syncContextSummary()
+    syncHeaderStatus()
     setStatus("自动切换配置已保存")
   } catch (error) {
     console.error(error)
@@ -962,25 +953,31 @@ function renderSecondaryTable(rows) {
 
   if (!filteredRows.length) {
     const emptyText = state.selectedPrimary ? "当前分组下没有二级数据" : "选择左侧分组后加载"
-    elements.secondaryBody.innerHTML = `<tr><td colspan="5" class="empty">${emptyText}</td></tr>`
+    elements.secondaryBody.innerHTML = `<tr><td colspan="3" class="empty">${emptyText}</td></tr>`
     return
   }
 
   const visibleRows = filteredRows.slice(0, MAX_LIST_ROWS)
   const truncated = filteredRows.length > MAX_LIST_ROWS
   const limitNote = truncated
-    ? `<tr><td colspan="5" class="list-limit-note">仅显示前 ${MAX_LIST_ROWS} 条</td></tr>`
+    ? `<tr><td colspan="3" class="list-limit-note">仅显示前 ${MAX_LIST_ROWS} 条</td></tr>`
     : ""
   elements.secondaryBody.innerHTML = visibleRows
     .map((row, index) => {
       const active = state.selectedSecondary === row.label ? " active" : ""
       return `
         <tr class="secondary-row${active}" tabindex="0" data-secondary="${escapeHTML(row.label)}">
-          <td><span class="rank">${index + 1}</span></td>
-          <td><div class="mono">${renderTruncatedText(row.label, "host", "-")}</div></td>
-          <td>${formatBytes(row.upload)}</td>
-          <td>${formatBytes(row.download)}</td>
-          <td class="mono">${formatBytes(row.total)}</td>
+          <td class="rank-cell"><span class="rank">${index + 1}</span></td>
+          <td class="secondary-label-cell">
+            <div class="secondary-label mono">${renderTruncatedText(row.label, "host", "-")}</div>
+          </td>
+          <td class="traffic-cell">
+            <strong class="secondary-total mono">${formatBytes(row.total)}</strong>
+            <span class="secondary-traffic-breakdown">
+              <span class="secondary-upload">↑ ${formatBytes(row.upload)}</span>
+              <span class="secondary-download">↓ ${formatBytes(row.download)}</span>
+            </span>
+          </td>
         </tr>
       `
     })
@@ -1037,12 +1034,14 @@ function renderDetails(rows) {
       const chips = (row.chains || [])
         .map((item) => `<span class="chip route">${escapeHTML(item)}</span>`)
         .join("")
+      const destination = row.destinationIP || row.outbound || "Unknown"
+      const destinationClass = isIPAddress(destination) ? "card-title ip-label" : "card-title"
 
       return `
         <article class="detail-card">
           <div class="detail-card-head">
             <div class="detail-card-title mono">
-              ${renderTruncatedText(row.destinationIP || row.outbound || "Unknown", "card-title")}
+              ${renderTruncatedText(destination, destinationClass)}
             </div>
             <div class="detail-card-total">${formatBytes(row.total)}</div>
           </div>
@@ -1413,21 +1412,23 @@ elements.modeTabs.forEach((tab) => {
 })
 
 elements.range.addEventListener("change", () => {
-  if (Number(elements.range.value) !== -1) updateCustomInputs()
+  updateCustomInputs()
   persistSelectedRange(elements.range.value)
-  syncContextSummary()
+  syncHeaderStatus()
   loadData()
 })
 
 elements.start.addEventListener("change", () => {
   elements.range.value = "-1"
-  syncContextSummary()
+  syncCustomRangeVisibility()
+  syncHeaderStatus()
   loadData()
 })
 
 elements.end.addEventListener("change", () => {
   elements.range.value = "-1"
-  syncContextSummary()
+  syncCustomRangeVisibility()
+  syncHeaderStatus()
   loadData()
 })
 
