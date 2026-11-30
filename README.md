@@ -2,7 +2,7 @@
 
 `Traffic Monitor` 是一个独立运行的 Clash 流量监控服务。
 
-它会定时读取 Clash 的 `/connections` 数据，把流量增量先聚合到内存，再按分钟桶批量写入 SQLite，并提供一个内置 Web 页面，用来查看设备、域名、IP、代理维度的流量统计和链路明细。
+它会定时读取 Clash / Mihomo 的 `/connections` 数据，把流量增量先聚合到内存，再按分钟桶批量写入 SQLite，并提供一个内置 Web 页面，用来查看设备、主机、代理、规则维度的流量统计、二级钻取和连接明细。
 
 <p align="center">
   轻量、直接、适合单机和 OpenWrt 场景的 Clash / Mihomo 流量监控服务
@@ -46,7 +46,8 @@
 
 - 按域名、IP、节点、代理、规则等维度查看流量，方便快速定位异常流量来源。
 - 可以直观看到连接是否走代理，辅助你调整 Mihomo / Clash 规则。
-- 新增“规则”维度：直接复用 Mihomo 每个连接命中的 Clash 规则（如 `geosite:telegram`、`geoip:CN`），把裸 IP 归到规则分组下，避免只看到 `91.108.56.108` 这类难以识别的地址。
+- 支持“规则”维度：直接复用 Mihomo 每个连接命中的 Clash 规则（如 `geosite:telegram`、`geoip:CN`），把裸 IP 归到规则分组下，避免只看到 `91.108.56.108` 这类难以识别的地址。
+- 提供紧凑的一级排行、二级流量和连接明细三栏钻取；长节点名、复杂规则名和流量数据在桌面与手机端都保持可读。
 - 支持按 1 分钟窗口检测异常大流量域名，并自动把选定策略组切换到预设节点。
 - 支持在大流量结束后按静默时间自动恢复到原始节点，并记录恢复结果。
 - 支持“细节 / 汇总”前端展示切换；汇总模式只读取按天预聚合的紧凑数据，不展示连接明细，适合大流量长时间部署。
@@ -169,6 +170,8 @@ docker run -d \
 
 如果 Mihomo 没有设置密钥，可以把 `MIHOMO_SECRET` 留空。
 
+更完整的 Docker 镜像、Compose、数据持久化和升级说明见 [README.docker.md](./README.docker.md)。
+
 升级兼容说明：
 
 - 旧版 Docker 用户升级后，如果启动参数里仍然传了 `MIHOMO_URL` / `MIHOMO_SECRET`，新版本会继续直接使用这些值，不会影响启动。
@@ -185,7 +188,7 @@ docker run -d \
 
 ## 自动切换
 
-页面内新增了“自动切换”配置区，用来处理“某个域名通过某个策略组时，在 1 分钟内流量突然特别大”的场景。
+页面内提供“自动切换”配置区，用来处理“某个域名通过某个策略组时，在 1 分钟内流量突然特别大”的场景。
 
 - 触发条件不是“任意域名一超阈值就全局触发”，而是“某个域名命中的策略组，在 1 分钟窗口内累计流量超过阈值”。
 - 只有当这次流量实际命中的策略组，也在自动切换配置里启用时，才会触发切换。
@@ -205,7 +208,7 @@ docker run -d \
 ## 存储策略
 
 - 只把分钟级聚合数据写入 `traffic_aggregated`，不再持久化逐条原始连接日志。
-- 聚合数据固定保留 30 天。
+- 聚合数据默认保留 30 天，可在页面“设置”中调整。
 - 本地直接运行时（Linux/macOS），默认数据库文件是 `./data/traffic_monitor.db`；Windows 下固定为 exe 旁边的 `data\traffic_monitor.db`。
 - Docker 容器内运行时，默认数据库文件是 `/data/traffic_monitor.db`。
 - 采集增量先进入内存缓冲，每 10 分钟批量刷盘一次。
@@ -240,6 +243,7 @@ docker run -d \
 
 - 页面接口参考了 [MetaCubeX/metacubexd](https://github.com/MetaCubeX/metacubexd)。
 - [LinuxDO](https://linux.do) - the community where it all began
+
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=zhf883680/clash-traffic-monitor&type=Date)](https://star-history.com/#zhf883680/clash-traffic-monitor&Date)
