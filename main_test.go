@@ -3244,7 +3244,7 @@ func TestEmbeddedIndexDisablesPeriodicAutoRefresh(t *testing.T) {
 		t.Fatalf("read embedded app.js: %v", err)
 	}
 
-	script := string(scriptContent)
+	script := normalizeLineEndings(string(scriptContent))
 	if !strings.Contains(script, `elements.refreshBtn.addEventListener("click", loadData)`) {
 		t.Fatalf("expected manual refresh handler to remain available")
 	}
@@ -3413,7 +3413,7 @@ func TestEmbeddedSummaryModeMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read embedded styles.css: %v", err)
 	}
-	styles := string(styleContent)
+	styles := normalizeLineEndings(string(styleContent))
 
 	for _, want := range []string{
 		`class="mode-switch"`,
@@ -3445,7 +3445,12 @@ func TestEmbeddedSummaryModeMarkers(t *testing.T) {
 	}
 }
 
+func normalizeLineEndings(value string) string {
+	return strings.ReplaceAll(value, "\r\n", "\n")
+}
+
 func extractJSFunction(script, name string) string {
+	script = normalizeLineEndings(script)
 	start := strings.Index(script, "function "+name+"(")
 	if start < 0 {
 		return ""
@@ -3507,7 +3512,7 @@ func TestEmbeddedStylesSupportDenseReadableLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read embedded styles.css: %v", err)
 	}
-	styles := string(content)
+	styles := normalizeLineEndings(string(content))
 
 	for _, want := range []string{
 		".connection-status",
