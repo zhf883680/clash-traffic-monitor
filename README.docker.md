@@ -90,7 +90,7 @@ docker compose up -d
 也可以指定版本：
 
 ```bash
-docker pull zhf883680/clash-traffic-monitor:2.6.1
+docker pull zhf883680/clash-traffic-monitor:2.6.2
 ```
 
 升级时不要删除 `/data` 挂载。页面数据、Mihomo 连接配置和自动切换配置会继续保留。

@@ -3532,6 +3532,58 @@ func TestEmbeddedStylesSupportDenseReadableLayout(t *testing.T) {
 	}
 }
 
+func TestEmbeddedDashboardColumnsStayBalancedAndHostSelectsFirstDetail(t *testing.T) {
+	styleContent, err := webAssets.ReadFile("web/styles.css")
+	if err != nil {
+		t.Fatalf("read embedded styles.css: %v", err)
+	}
+	styles := normalizeLineEndings(string(styleContent))
+
+	for _, want := range []string{
+		"--dashboard-columns: repeat(3, minmax(0, 1fr));",
+		"body.summary-mode .dashboard {\n  grid-template-columns: repeat(2, minmax(0, 1fr));",
+	} {
+		if !strings.Contains(styles, want) {
+			t.Fatalf("expected embedded styles.css to contain %q", want)
+		}
+	}
+
+	scriptContent, err := webAssets.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatalf("read embedded app.js: %v", err)
+	}
+	script := normalizeLineEndings(string(scriptContent))
+
+	if !strings.Contains(script, "state.selectedSecondary = rows[0]?.label || null") {
+		t.Fatalf("expected host drilldown to auto-select the first secondary row")
+	}
+	if strings.Contains(script, "subdomainMode ? null") {
+		t.Fatalf("expected host drilldown not to clear the selected secondary row")
+	}
+}
+
+func TestEmbeddedDashboardFillsDesktopViewport(t *testing.T) {
+	content, err := webAssets.ReadFile("web/styles.css")
+	if err != nil {
+		t.Fatalf("read embedded styles.css: %v", err)
+	}
+	styles := normalizeLineEndings(string(content))
+
+	for _, want := range []string{
+		"--overview-panel-height: clamp(220px, 24vh, 260px);",
+		"min-height: 100vh;",
+		"min-height: calc(100vh - 36px);",
+		"\n  height: calc(100vh - 36px);",
+		".app-shell {\n  display: flex;",
+		"grid-template-rows: auto minmax(0, 1fr) auto;",
+		".dashboard {\n  display: grid;\n  grid-template-columns: var(--dashboard-columns);\n  gap: var(--dashboard-gap);\n  height: 100%;\n  min-height: 0;",
+	} {
+		if !strings.Contains(styles, want) {
+			t.Fatalf("expected embedded styles.css to contain %q", want)
+		}
+	}
+}
+
 func TestEmbeddedTrendChartIncludesAxisAndTooltip(t *testing.T) {
 	indexContent, err := webAssets.ReadFile("web/index.html")
 	if err != nil {
@@ -3660,7 +3712,7 @@ func TestEmbeddedStylesConstrainDashboardHeight(t *testing.T) {
 	styles := string(content)
 	for _, want := range []string{
 		"--overview-panel-height:",
-		"clamp(216px, 27vh, 236px);",
+		"clamp(220px, 24vh, 260px);",
 		"height: var(--overview-panel-height);",
 		"grid-template-areas:",
 		`"count total"`,

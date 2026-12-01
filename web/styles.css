@@ -19,8 +19,8 @@
   --radius-xl: 18px;
   --radius-lg: 14px;
   --radius-md: 10px;
-  --overview-panel-height: clamp(216px, 27vh, 236px);
-  --dashboard-columns: minmax(280px, 0.92fr) minmax(0, 1.18fr) minmax(0, 1fr);
+  --overview-panel-height: clamp(220px, 24vh, 260px);
+  --dashboard-columns: repeat(3, minmax(0, 1fr));
   --dashboard-gap: 14px;
 }
 
@@ -43,6 +43,7 @@ body {
 
 body {
   padding: 18px;
+  min-height: 100vh;
 }
 
 button,
@@ -54,10 +55,17 @@ select {
 .page {
   width: min(1540px, 100%);
   margin: 0 auto;
+  height: calc(100vh - 36px);
+  min-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
 }
 
 .app-shell {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   gap: 12px;
 }
 
@@ -784,6 +792,9 @@ select {
 
 .dashboard-shell {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: var(--dashboard-gap);
 }
 
@@ -910,6 +921,8 @@ select {
   display: grid;
   grid-template-columns: var(--dashboard-columns);
   gap: var(--dashboard-gap);
+  height: 100%;
+  min-height: 0;
 }
 
 body.summary-mode .detail-panel {
@@ -935,7 +948,7 @@ body.summary-mode .cards {
 }
 
 body.summary-mode .dashboard {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 body.summary-mode .ranking-panel {
@@ -948,7 +961,7 @@ body.summary-mode .secondary-panel {
 
 body.summary-mode .ranking-panel,
 body.summary-mode .secondary-panel {
-  height: auto;
+  height: 100%;
   min-height: 300px;
 }
 
@@ -966,12 +979,12 @@ body.summary-mode #range {
 .detail-panel {
   padding: 14px;
   min-height: 0;
+  height: 100%;
 }
 
 .ranking-panel {
   display: grid;
   grid-template-rows: auto 1fr;
-  height: clamp(360px, 54vh, 520px);
 }
 
 .trend-panel {
@@ -985,13 +998,11 @@ body.summary-mode #range {
 .secondary-panel {
   display: grid;
   grid-template-rows: auto 1fr;
-  height: clamp(360px, 54vh, 520px);
 }
 
 .detail-panel {
   display: grid;
   grid-template-rows: auto 1fr;
-  height: clamp(360px, 54vh, 520px);
 }
 
 .site-footer {
@@ -1674,6 +1685,28 @@ th {
 }
 
 @media (max-width: 1180px) {
+  body {
+    min-height: auto;
+  }
+
+  .page {
+    height: auto;
+    min-height: 0;
+    display: block;
+  }
+
+  .app-shell {
+    display: grid;
+    flex: none;
+    min-height: 0;
+  }
+
+  .dashboard-shell {
+    grid-template-rows: auto;
+    flex: none;
+    min-height: 0;
+  }
+
   .settings-layout {
     grid-template-columns: 1fr;
   }
@@ -1686,6 +1719,10 @@ th {
   .overview-grid,
   .dashboard {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard {
+    height: auto;
   }
 
   .cards {

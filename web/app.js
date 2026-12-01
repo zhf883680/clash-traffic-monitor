@@ -1279,10 +1279,8 @@ async function loadSecondaryRows(primaryLabel) {
   let path = "/api/traffic/substats"
   let params
   const summary = state.mode === "summary" ? "1" : ""
-  let subdomainMode = false
   if (dimension === "host") {
     if (state.domainGroupingEnabled) {
-      subdomainMode = true
       params = { dimension: "host", label: primaryLabel, start, end, summary }
     } else {
       path = "/api/traffic/devices-by-host"
@@ -1294,7 +1292,7 @@ async function loadSecondaryRows(primaryLabel) {
 
   const rows = await fetchJSON(path, params)
   state.secondaryRows = rows
-  state.selectedSecondary = subdomainMode ? null : (rows[0]?.label || null)
+  state.selectedSecondary = rows[0]?.label || null
   renderSecondaryTable(rows)
   updateViewHints()
 
